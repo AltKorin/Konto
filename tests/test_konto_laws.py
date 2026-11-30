@@ -1,8 +1,10 @@
 """Prawa serwisów Konta (docstring konto/uslugi.py)."""
 import io
+import json
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.utils import timezone
@@ -27,7 +29,9 @@ def osoba(email="marcin@x.pl"):
 
 def test_wczytaj_produkty_idempotentne():
     assert all(not nowy for _, nowy in uslugi.wczytaj_produkty())
-    assert Produkt.objects.count() == 6
+    # liczba z rejestru, nie wpisana na sztywno — nowy produkt w produkty.json nie wymaga zmiany testu
+    w_pliku = [k for k in json.loads((settings.BASE_DIR / "produkty.json").read_text(encoding="utf-8")) if not k.startswith("_")]
+    assert Produkt.objects.count() == len(w_pliku)
 
 
 def test_claim_tylko_aktywne_i_tylko_produkty_z_dostepem():

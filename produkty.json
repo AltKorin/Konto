@@ -57,5 +57,13 @@
       "koordynator",
       "wykonawca"
     ]
+  },
+  "zamowienia": {
+    "nazwa": "Zamówienia",
+    "adres": "https://zamow.sudomie.pl/panel/",
+    "role": [
+      "wlasciciel",
+      "obsluga"
+    ]
   }
 }

@@ -10,6 +10,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import connection
+from django.test import Client
 from django.utils import timezone
 from hypothesis import HealthCheck, given, settings as hset, strategies as st
 
@@ -65,6 +66,36 @@ def test_zaklada_firme_a_wlasciciel_powstaje_po_ustawieniu_hasla(client, klocki)
     assert ala.first_name == "Ala Lipska"
     assert uslugi.firmy_do_claimu(ala) == [{"id": r.json()["id"], "nazwa": "Gospoda pod Lipą", "wlasciciel": True,
                                             "produkty": {"klocki": "wlasciciel"}}]
+
+
+POWROT = "https://klocki.sudomie.pl/strona/1f0c/"
+
+
+def test_po_ustawieniu_hasla_klient_wraca_do_produktu(client, klocki):
+    assert zaloz(client, klocki, powrot=POWROT).status_code == 200
+    r = ustaw_haslo(client, link())
+    assert r.status_code == 409 and r["X-Inertia-Location"] == POWROT
+    # ten sam link z maila otwarty później, na innym urządzeniu, też prowadzi do strony
+    r = Client().get(link())
+    assert r.status_code == 302 and r.url == POWROT
+
+
+def test_powrot_dziala_takze_dla_osoby_zalogowanej_i_po_ponownym_wyslaniu(client, klocki):
+    ala = User.objects.create_user("ala@gospoda.pl", "ala@gospoda.pl", HASLO)
+    zaloz(client, klocki, powrot=POWROT)
+    zaloz(client, klocki, powrot=POWROT, ponow=True)
+    client.force_login(ala)
+    assert client.post(link())["X-Inertia-Location"] == POWROT
+    stary = Client().get(link(0), HTTP_X_INERTIA="true", HTTP_X_INERTIA_VERSION="1.0")
+    assert "nieważne" in stary.json()["props"]["blad"]  # link zastąpiony nowym nigdzie nie prowadzi
+
+
+@pytest.mark.parametrize("zly", ["https://zlo.pl/", "https://klocki.sudomie.pl.zlo.pl/", "https://klocki.sudomie.pl@zlo.pl/", "http://klocki.sudomie.pl/",
+                                 "//zlo.pl", "/strona/1/", "javascript:alert(1)", "https://klocki.sudomie.pl\\@zlo.pl/", "https://klocki.sudomie.pl:8443/",
+                                 "https://klocki.sudomie.pl/a b", "https://klocki.sudomie.pl/\n", "https://[", 7, None, "", "https://klocki.sudomie.pl/" + "a" * 500])
+def test_powrot_tylko_pod_adres_produktu(client, klocki, zly):
+    assert zaloz(client, klocki, powrot=zly).status_code == 400
+    assert not Firma.objects.exists() and not mail.outbox
 
 
 def test_powtorzenie_z_tym_samym_kluczem_to_ta_sama_firma_i_jeden_mail(client, klocki):

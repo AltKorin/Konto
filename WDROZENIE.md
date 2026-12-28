@@ -70,6 +70,8 @@ Authorization: Bearer <token>
 → 200 {"id": "<uuid firmy>"}
 ```
 
+- `"powrot": "https://klocki.sudomie.pl/strona/…/"` (nieobowiązkowe): tu klient trafia po ustawieniu hasła i po ponownym
+  otwarciu linku z maila. Adres musi być pod `adres` tej aplikacji z `produkty.json`, inaczej 400.
 - Ten sam `klucz` zawsze daje to samo `id` i nie wysyła drugiego maila. Po wygaśnięciu linku wysyła nowy.
 - `"ponow": true` wysyła nowy link przed potwierdzeniem („nie dostałem maila”); poprzedni przestaje działać.
 - Odpowiedź jest taka sama, gdy adres ma już konto. Ta osoba dołącza po zalogowaniu.

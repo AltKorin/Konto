@@ -1,8 +1,9 @@
 """API serwer–serwer dla produktów rodziny. Wejście: token client credentials ze scope `api` (manage.py klient_api).
 
 POST /api/firmy/  — produkt zakłada firmę za klienta; Konto wysyła mu link do ustawienia hasła.
-  {"klucz", "nazwa", "imie", "email", "ponow"?: true}  →  200 {"id": "<uuid firmy>"}
+  {"klucz", "nazwa", "imie", "email", "powrot"?, "ponow"?: true}  →  200 {"id": "<uuid firmy>"}
 Produkt wynika z tokenu (API_FIRMY_KLIENCI), nigdy z treści. Błędy: {"blad": "<po polsku>"} i kod 400 / 401 / 403 / 409 / 429 / 503.
+`powrot`: adres w produkcie, pod który klient trafia po ustawieniu hasła (tylko https i adres z produkty.json).
 Telefonu Konto nie przyjmuje: nie używa go, więc zostaje w produkcie (minimalizacja danych).
 """
 import json
@@ -57,6 +58,8 @@ def _dane(request):
         pola[pole] = d[pole].strip()
     if len(pola["klucz"]) > 200:
         raise uslugi.BladKonta("Klucz może mieć najwyżej 200 znaków.")
+    if "powrot" in d:
+        pola["powrot"] = d["powrot"]
     return {**pola, "email": uslugi.normalizuj_email(pola["email"]), "ponow": d.get("ponow") is True}
 
 
@@ -75,6 +78,8 @@ def firmy(request):
         d = _dane(request)
         if _za_duzo(f"adres:{d['email']}", settings.API_FIRMY_NA_ADRES):
             return _blad("Za dużo prób dla tego adresu. Spróbuj za godzinę.", 429)
+        if "powrot" in d:
+            uslugi.sprawdz_powrot(produkt, d["powrot"])
         firma, zaproszenie, token = uslugi.zaloz_firme_za_klienta(produkt, **d)
     except uslugi.BladKonta as e:
         return _blad(str(e), e.kod)

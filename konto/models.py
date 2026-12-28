@@ -93,6 +93,8 @@ class Zaproszenie(models.Model):
     uzyte = models.DateTimeField("użyte", null=True, blank=True)
     zaprosil = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                  related_name="+")
+    powrot = models.URLField("adres powrotu", max_length=300, blank=True,
+                             help_text="Dokąd idzie osoba po przyjęciu. Tylko pod adresem produktu (konto/api.py).")
     utworzono = models.DateTimeField(auto_now_add=True)
     history = HistoricalRecords()
 

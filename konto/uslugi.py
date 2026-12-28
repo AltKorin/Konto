@@ -18,12 +18,13 @@ import secrets
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.core.validators import validate_email
+from django.core.validators import URLValidator, validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -157,6 +158,12 @@ def zaproszenie_po_tokenie(token):
     if not z or z.uzyte or z.wazne_do < timezone.now() or not z.firma.aktywna:
         raise BladKonta("To zaproszenie jest nieważne albo już zostało użyte. Poproś o nowe.")
     return z
+
+
+def powrot_z_przyjetego(token):
+    """Link z maila otwarty drugi raz: adres w produkcie albo "". Nikogo nie loguje, produkt i tak poprosi o logowanie."""
+    z = Zaproszenie.objects.filter(token_hash=_hash(str(token or "")), uzyte__isnull=False, firma__aktywna=True).first()
+    return z.powrot if z else ""
 
 
 def przyjmij_zaproszenie(token, haslo=None, user=None):
@@ -353,12 +360,25 @@ def zarejestruj_firme(nazwa, email, imie, kod_produktu):
 
 # ---------- firma zakładana przez produkt (API, konto/api.py; pierwszy klient: klocki.sudomie.pl) ----------
 
+def sprawdz_powrot(produkt, adres):
+    """Tylko pod adres z produkty.json, razem z https. Inaczej mail z Konta mógłby prowadzić na cudzą stronę."""
+    try:
+        URLValidator(schemes=["http", "https"])(adres)
+        a, p = urlsplit(adres), urlsplit(produkt.adres)
+        dobry = len(adres) <= 300 and (a.scheme, a.netloc) == (p.scheme, p.netloc) and "\\" not in adres
+    except (ValidationError, ValueError, TypeError):
+        dobry = False
+    if not dobry:
+        raise BladKonta("Adres powrotu musi prowadzić do aplikacji, która zakłada firmę.")
+    return adres
+
+
 def _id_z_klucza(produkt, klucz):
     """Stały identyfikator firmy: produkt trzyma go przy danych klienta, więc nie może się zmienić po sprzątaniu."""
     return uuid.uuid5(uuid.NAMESPACE_URL, f"https://konto.sudomie.pl/api/firmy/{produkt.kod}/{klucz}")
 
 
-def zaloz_firme_za_klienta(produkt, klucz, nazwa, email, imie, ponow=False):
+def zaloz_firme_za_klienta(produkt, klucz, nazwa, email, imie, ponow=False, powrot=""):
     """Zwraca (firma, zaproszenie, token). Token tylko wtedy, gdy trzeba wysłać link: nowa firma albo `ponow`
     przed potwierdzeniem. Zwykłe powtórzenie z tym samym kluczem niczego nie zmienia i nic nie wysyła."""
     sprzatnij_rejestracje()  # wygasła rejestracja znika, więc powtórzenie założy ją od nowa pod tym samym id
@@ -368,6 +388,9 @@ def zaloz_firme_za_klienta(produkt, klucz, nazwa, email, imie, ponow=False):
             with transaction.atomic():
                 z, token = _nowa_rejestracja(produkt, _jedna_linia(nazwa), email, _jedna_linia(imie),
                                              id=firma_id, zalozona_przez=produkt)
+                if powrot:
+                    z.powrot = powrot
+                    z.save(update_fields=["powrot"])
             return z.firma, z, token
         except IntegrityError:
             pass  # równoległe wywołanie z tym samym kluczem było szybsze: traktujemy to jak powtórzenie

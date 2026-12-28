@@ -11,6 +11,8 @@ urlpatterns = [
     path("o/userinfo/", UserInfo.as_view(), name="userinfo"),  # przed DOT: łatka RFC 9700 (konto/oidc.py)
     path("o/", include("oauth2_provider.urls", namespace="oauth2_provider")),
     path("", v.start, name="start"),
+    path("sitemap.xml", v.sitemap_xml),
+    path("robots.txt", v.robots_txt),
     path("logowanie/", v.logowanie, name="logowanie"),
     path("wyloguj/", v.wyloguj, name="wyloguj"),
     path("reset-hasla/", v.reset_hasla, name="reset_hasla"),

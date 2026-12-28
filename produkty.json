@@ -65,5 +65,12 @@
       "wlasciciel",
       "obsluga"
     ]
+  },
+  "planroku": {
+    "nazwa": "Plan roku",
+    "adres": "https://planroku.sudomie.pl",
+    "role": [
+      "prowadzacy"
+    ]
   }
 }

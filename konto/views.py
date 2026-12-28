@@ -9,6 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
@@ -328,3 +329,22 @@ def moje_konto(request):
         except uslugi.BladKonta as e:
             bledy[d.get("co") or "dane"] = str(e)
     return render(request, "MojeKonto", {"bledy": bledy, "dane": {"imie": request.user.first_name, "email": request.user.username}})
+
+
+def sitemap_xml(request):
+    """sitemap.xml: publiczne strony aplikacji (panel, demo i ekrany po tokenie są poza sitemapą)."""
+    return HttpResponse(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f'  <url><loc>{u}</loc></url>\n' for u in (
+            'https://konto.sudomie.pl/logowanie/', 'https://konto.sudomie.pl/rejestracja/',
+        ))
+        + '</urlset>\n',
+        content_type="application/xml; charset=utf-8")
+
+
+def robots_txt(request):
+    """robots.txt: Cloudflare dokleja swoje reguły botów, więc Sitemap musi być po stronie aplikacji."""
+    return HttpResponse(
+        "User-agent: *\nAllow: /\n\nSitemap: https://konto.sudomie.pl/sitemap.xml\n",
+        content_type="text/plain; charset=utf-8")

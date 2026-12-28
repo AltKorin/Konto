@@ -175,7 +175,9 @@ JAZZMIN_SETTINGS = {
     "welcome_sign": "Panel serwisowy — klienci pracują w panelu /",
 }
 
-LOGGING = {"version": 1, "handlers": {"console": {"class": "logging.StreamHandler"}},
+# Bez disable_existing_loggers=False Django wyłącza własne dzienniki i błędy 500 nie trafiają do logów.
+LOGGING = {"version": 1, "disable_existing_loggers": False,
+           "handlers": {"console": {"class": "logging.StreamHandler"}},
            "root": {"handlers": ["console"], "level": "INFO"}}
 
 # Poczta systemowa całej rodziny (CLAUDE.md): no-reply@sudomie.pl przez mail.sudomie.pl:465.

@@ -65,7 +65,9 @@ DATABASES = {"default": {
     "ENGINE": "django.db.backends.sqlite3",
     "NAME": Path(env("DJANGO_DB_PATH", str(BASE_DIR / "db.sqlite3"))),
     # ponytail: SQLite wystarczy dla logowań małych firm; Postgres, gdy zapisy zaczną się blokować
-    "OPTIONS": {"timeout": 10, "init_command": "PRAGMA journal_mode=WAL;"},
+    # IMMEDIATE: transakcja bierze blokadę zapisu od razu, więc równoległe czekają do `timeout`. Domyślnie SQLite rzuca
+    # „database is locked” bez czekania, gdy transakcja najpierw czyta, a potem pisze (select_for_update tu nie działa).
+    "OPTIONS": {"timeout": 10, "transaction_mode": "IMMEDIATE", "init_command": "PRAGMA journal_mode=WAL;"},
 }}
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -118,7 +120,11 @@ if GA_MEASUREMENT_ID and not __import__("re").fullmatch(r"G-[A-Z0-9]{4,20}", GA_
 # Rejestracja firm przez formularz (flaga: 0 = strony /rejestracja/ nie ma). Limity: na IP/godz., oczekujących naraz.
 REJESTRACJA_WLACZONA = env("REJESTRACJA_WLACZONA", "0") == "1"
 REJESTRACJA_NA_GODZINE = int(env("REJESTRACJA_NA_GODZINE", "5"))
-REJESTRACJA_MAX_OCZEKUJACYCH = int(env("REJESTRACJA_MAX_OCZEKUJACYCH", "200"))
+REJESTRACJA_MAX_OCZEKUJACYCH = int(env("REJESTRACJA_MAX_OCZEKUJACYCH", "200"))  # osobno formularz i każdy produkt z API
+# Produkty, które mogą zakładać firmy przez POST /api/firmy/: "client_id=kod_produktu,…". Puste = nikt nie może.
+API_FIRMY_KLIENCI = dict(p.strip().split("=", 1) for p in env("API_FIRMY_KLIENCI").split(",") if p.strip())
+API_FIRMY_NA_GODZINE = int(env("API_FIRMY_NA_GODZINE", "120"))  # wywołania jednego produktu
+API_FIRMY_NA_ADRES = int(env("API_FIRMY_NA_ADRES", "10"))  # wywołania na jeden e-mail
 
 
 # ---------- dostawca OpenID Connect (kod przeniesiony z gałęzi sso-oidc Grafiku) ----------

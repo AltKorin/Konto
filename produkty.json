@@ -17,6 +17,14 @@
       "obsluga"
     ]
   },
+  "klocki": {
+    "nazwa": "Klocki",
+    "adres": "https://klocki.sudomie.pl",
+    "role": [
+      "wlasciciel",
+      "redaktor"
+    ]
+  },
   "grupy": {
     "nazwa": "Grupy",
     "adres": "https://grupy.sudomie.pl",

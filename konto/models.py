@@ -13,6 +13,9 @@ class Firma(models.Model):
     aktywna = models.BooleanField("aktywna", default=True)
     rejestracja = models.DateTimeField("czeka na potwierdzenie od", null=True, blank=True,
                                        help_text="Założona formularzem rejestracji; puste = potwierdzona albo założona przez nas.")
+    zalozona_przez = models.ForeignKey("Produkt", verbose_name="założona przez", null=True, blank=True,
+                                       on_delete=models.PROTECT, related_name="+",
+                                       help_text="Produkt, który założył firmę przez API; puste = formularz albo my.")
     utworzono = models.DateTimeField(auto_now_add=True)
     history = HistoricalRecords()
 

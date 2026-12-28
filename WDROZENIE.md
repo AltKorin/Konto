@@ -54,6 +54,36 @@ Integracja serwer–serwer (bez użytkownika) to osobny klient API:
 docker compose exec app python manage.py klient_api <nazwa-klienta>
 ```
 
+### Zakładanie firmy przez produkt
+
+Produkt z własnym formularzem zapisu może założyć firmę za klienta. Konto wysyła klientowi link do ustawienia hasła.
+
+1. Utwórz klienta API (komenda wyżej) i wpisz go do `.env` Konta: `API_FIRMY_KLIENCI=<client_id>=<kod_produktu>`
+   (kilka rozdziel przecinkami; puste = funkcja wyłączona). Uruchom kontener ponownie.
+2. Produkt pobiera token (`POST /o/token/`, `grant_type=client_credentials&scope=api`) i woła publiczny adres Konta,
+   bo z niego powstaje link w mailu:
+
+```
+POST /api/firmy/
+Authorization: Bearer <token>
+{"klucz": "<stały dla jednego zapisu, np. uuid>", "nazwa": "Gospoda", "imie": "Ala Lipska", "email": "ala@example.com"}
+→ 200 {"id": "<uuid firmy>"}
+```
+
+- Ten sam `klucz` zawsze daje to samo `id` i nie wysyła drugiego maila. Po wygaśnięciu linku wysyła nowy.
+- `"ponow": true` wysyła nowy link przed potwierdzeniem („nie dostałem maila”); poprzedni przestaje działać.
+- Odpowiedź jest taka sama, gdy adres ma już konto. Ta osoba dołącza po zalogowaniu.
+- Właściciel dostaje pierwszą rolę produktu z `produkty.json`.
+- Firma nie ma członków, dopóki klient nie kliknie linku. Dostęp daje dopiero claim `firmy` po zalogowaniu.
+
+| Kod | Znaczenie |
+|---|---|
+| 400 | złe dane, opis w `blad` |
+| 401 / 403 | zły token / brak zakresu `api` albo aplikacja spoza `API_FIRMY_KLIENCI` |
+| 409 | ten klucz był użyty z innym e-mailem |
+| 429 | limit: `API_FIRMY_NA_GODZINE`, `API_FIRMY_NA_ADRES` albo `REJESTRACJA_MAX_OCZEKUJACYCH` |
+| 503 | mail nie wyszedł; powtórz z tym samym kluczem |
+
 ## 4. HTTPS
 
 Kontener słucha na `127.0.0.1:8097` (`HTTP_PORT`). Postaw przed nim reverse proxy (Caddy, nginx, Traefik)

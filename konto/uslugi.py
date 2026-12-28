@@ -8,11 +8,14 @@ Prawa (testy: tests/test_konto_laws.py):
 - przyjęcie zaproszenia jest idempotentne względem członkostwa (istniejąca osoba nie dostaje drugiego członkostwa),
 - login = e-mail małymi literami (Marcin@X.pl i marcin@x.pl to jedno konto),
 - rejestracja firmy niczego nie daje przed kliknięciem linku: firma bez członków, nikt nie dostaje claimu; porzucona
-  (link wygasł) znika przy kolejnej rejestracji; firmy założone przez nas (bez `rejestracja`) nigdy nie są sprzątane.
+  (link wygasł) znika przy kolejnej rejestracji; firmy założone przez nas (bez `rejestracja`) nigdy nie są sprzątane,
+- firma zakładana przez produkt (API): ten sam klucz = ta sama firma i ten sam identyfikator, także po wygaśnięciu linku;
+  publiczna rejestracja na ten sam e-mail jej nie kasuje; odpowiedź nie zależy od tego, czy adres ma już konto.
 """
 import hashlib
 import json
 import secrets
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
@@ -21,7 +24,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .models import Czlonkostwo, Dostep, Firma, Produkt, Zaproszenie
@@ -29,6 +32,15 @@ from .models import Czlonkostwo, Dostep, Firma, Produkt, Zaproszenie
 
 class BladKonta(Exception):
     """Błąd do pokazania użytkownikowi (po polsku, bez szczegółów technicznych)."""
+    kod = 400  # status HTTP w API
+
+
+class ZaDuzo(BladKonta):
+    kod = 429
+
+
+class InneDane(BladKonta):
+    kod = 409
 
 
 # ---------- produkty ----------
@@ -91,6 +103,11 @@ def _sprawdz_dostepy(dostepy):
 
 
 # ---------- konta ----------
+
+def _jedna_linia(tekst):
+    """Bez nowych linii: nazwa trafia do tematu maila (Django odrzuca wtedy całą wiadomość)."""
+    return " ".join(str(tekst or "").split())
+
 
 def normalizuj_email(email):
     email = str(email or "").strip().lower()
@@ -308,10 +325,19 @@ def sprzatnij_rejestracje():
         .exclude(zaproszenia__wazne_do__gte=teraz).delete()
 
 
+def _nowa_rejestracja(produkt, nazwa, email, imie, **pola):
+    """Firma czekająca na właściciela + jego zaproszenie z najszerszą rolą. `pola` odróżniają firmy z API od formularza."""
+    oczekujace = Firma.objects.filter(rejestracja__isnull=False, zalozona_przez=pola.get("zalozona_przez"))
+    if oczekujace.count() >= settings.REJESTRACJA_MAX_OCZEKUJACYCH:
+        raise ZaDuzo("Za dużo rejestracji naraz — spróbuj za godzinę.")  # backpressure, nie kolejka
+    firma = Firma.objects.create(nazwa=nazwa[:200], rejestracja=timezone.now(), **pola)
+    return zapros(firma, email, {produkt.kod: produkt.role[0]}, imie=imie, wlasciciel=True)
+
+
 def zarejestruj_firme(nazwa, email, imie, kod_produktu):
     """Formularz „Załóż konto firmy”: firma + zaproszenie właściciela z najszerszą rolą w wybranym produkcie.
     Zwraca (zaproszenie, token) — link idzie mailem. Ten sam adres ponownie = poprzednia rejestracja zastąpiona."""
-    nazwa = str(nazwa or "").strip()
+    nazwa = _jedna_linia(nazwa)
     if not nazwa:
         raise BladKonta("Podaj nazwę firmy.")
     email = normalizuj_email(email)
@@ -319,10 +345,36 @@ def zarejestruj_firme(nazwa, email, imie, kod_produktu):
     if not produkt or not produkt.role:
         raise BladKonta("Wybierz aplikację, od której zaczynasz.")
     sprzatnij_rejestracje()
-    if Firma.objects.filter(rejestracja__isnull=False).count() >= settings.REJESTRACJA_MAX_OCZEKUJACYCH:
-        raise BladKonta("Za dużo rejestracji naraz — spróbuj za godzinę.")  # backpressure, nie kolejka
     with transaction.atomic():
-        Firma.objects.filter(rejestracja__isnull=False, czlonkostwa__isnull=True,
+        Firma.objects.filter(rejestracja__isnull=False, czlonkostwa__isnull=True, zalozona_przez__isnull=True,
                              zaproszenia__email=email, zaproszenia__uzyte__isnull=True).delete()
-        firma = Firma.objects.create(nazwa=nazwa[:200], rejestracja=timezone.now())
-        return zapros(firma, email, {produkt.kod: produkt.role[0]}, imie=imie, wlasciciel=True)
+        return _nowa_rejestracja(produkt, nazwa, email, imie)
+
+
+# ---------- firma zakładana przez produkt (API, konto/api.py; pierwszy klient: klocki.sudomie.pl) ----------
+
+def _id_z_klucza(produkt, klucz):
+    """Stały identyfikator firmy: produkt trzyma go przy danych klienta, więc nie może się zmienić po sprzątaniu."""
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"https://konto.sudomie.pl/api/firmy/{produkt.kod}/{klucz}")
+
+
+def zaloz_firme_za_klienta(produkt, klucz, nazwa, email, imie, ponow=False):
+    """Zwraca (firma, zaproszenie, token). Token tylko wtedy, gdy trzeba wysłać link: nowa firma albo `ponow`
+    przed potwierdzeniem. Zwykłe powtórzenie z tym samym kluczem niczego nie zmienia i nic nie wysyła."""
+    sprzatnij_rejestracje()  # wygasła rejestracja znika, więc powtórzenie założy ją od nowa pod tym samym id
+    firma_id = _id_z_klucza(produkt, klucz)
+    if not Firma.objects.filter(pk=firma_id).exists():
+        try:
+            with transaction.atomic():
+                z, token = _nowa_rejestracja(produkt, _jedna_linia(nazwa), email, _jedna_linia(imie),
+                                             id=firma_id, zalozona_przez=produkt)
+            return z.firma, z, token
+        except IntegrityError:
+            pass  # równoległe wywołanie z tym samym kluczem było szybsze: traktujemy to jak powtórzenie
+    firma = Firma.objects.get(pk=firma_id)
+    z = firma.zaproszenia.filter(email=email, wlasciciel=True).first()
+    if not z:
+        raise InneDane("Ten klucz był już użyty z innym adresem e-mail.")
+    if ponow and firma.rejestracja:
+        return firma, z, odnow_zaproszenie(z)
+    return firma, None, None

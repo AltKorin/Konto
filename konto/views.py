@@ -171,6 +171,8 @@ def zaproszenie(request, token):
     try:
         z = uslugi.zaproszenie_po_tokenie(token)
     except uslugi.BladKonta as e:
+        if powrot := uslugi.powrot_z_przyjetego(token):
+            return location(powrot) if request.headers.get("X-Inertia") else redirect(powrot)
         return render(request, "Zaproszenie", {"blad": str(e)})
     konto_istnieje = User.objects.filter(username=z.email).exists()
     bledy = {}
@@ -184,6 +186,8 @@ def zaproszenie(request, token):
                     raise uslugi.BladKonta("Hasła się różnią.")
                 user, _ = uslugi.przyjmij_zaproszenie(token, haslo=str(d.get("haslo", "")))
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            if z.powrot:
+                return location(z.powrot)
             messages.success(request, f"Dołączyłeś do zespołu {z.firma.nazwa}.")
             return redirect("start")
         except uslugi.BladKonta as e:

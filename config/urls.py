@@ -3,7 +3,7 @@ from django.http import HttpResponse
 from konto.oidc import UserInfo
 from django.urls import include, path
 
-from konto import views as v
+from konto import api, views as v
 
 urlpatterns = [
     path("zdrowie/", lambda r: HttpResponse("ok")),
@@ -17,6 +17,7 @@ urlpatterns = [
     path("wyloguj/", v.wyloguj, name="wyloguj"),
     path("reset-hasla/", v.reset_hasla, name="reset_hasla"),
     path("rejestracja/", v.rejestracja, name="rejestracja"),
+    path("api/firmy/", api.firmy, name="api_firmy"),
     path("nowe-haslo/<str:uid>/<str:token>/", v.nowe_haslo, name="nowe_haslo"),
     path("zaproszenie/<str:token>/", v.zaproszenie, name="zaproszenie"),
     path("moje-konto/", v.moje_konto, name="moje_konto"),

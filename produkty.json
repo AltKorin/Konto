@@ -17,6 +17,14 @@
       "obsluga"
     ]
   },
+  "klocki": {
+    "nazwa": "Klocki",
+    "adres": "https://klocki.sudomie.pl",
+    "role": [
+      "wlasciciel",
+      "redaktor"
+    ]
+  },
   "grupy": {
     "nazwa": "Grupy",
     "adres": "https://grupy.sudomie.pl",
@@ -56,6 +64,21 @@
       "wlasciciel",
       "koordynator",
       "wykonawca"
+    ]
+  },
+  "zamowienia": {
+    "nazwa": "Zamówienia",
+    "adres": "https://zamow.sudomie.pl/panel/",
+    "role": [
+      "wlasciciel",
+      "obsluga"
+    ]
+  },
+  "planroku": {
+    "nazwa": "Plan roku",
+    "adres": "https://planroku.sudomie.pl",
+    "role": [
+      "prowadzacy"
     ]
   }
 }

@@ -9,6 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
@@ -170,6 +171,8 @@ def zaproszenie(request, token):
     try:
         z = uslugi.zaproszenie_po_tokenie(token)
     except uslugi.BladKonta as e:
+        if powrot := uslugi.powrot_z_przyjetego(token):
+            return location(powrot) if request.headers.get("X-Inertia") else redirect(powrot)
         return render(request, "Zaproszenie", {"blad": str(e)})
     konto_istnieje = User.objects.filter(username=z.email).exists()
     bledy = {}
@@ -183,6 +186,8 @@ def zaproszenie(request, token):
                     raise uslugi.BladKonta("Hasła się różnią.")
                 user, _ = uslugi.przyjmij_zaproszenie(token, haslo=str(d.get("haslo", "")))
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            if z.powrot:
+                return location(z.powrot)
             messages.success(request, f"Dołączyłeś do zespołu {z.firma.nazwa}.")
             return redirect("start")
         except uslugi.BladKonta as e:
@@ -328,3 +333,22 @@ def moje_konto(request):
         except uslugi.BladKonta as e:
             bledy[d.get("co") or "dane"] = str(e)
     return render(request, "MojeKonto", {"bledy": bledy, "dane": {"imie": request.user.first_name, "email": request.user.username}})
+
+
+def sitemap_xml(request):
+    """sitemap.xml: publiczne strony aplikacji (panel, demo i ekrany po tokenie są poza sitemapą)."""
+    return HttpResponse(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f'  <url><loc>{u}</loc></url>\n' for u in (
+            'https://konto.sudomie.pl/logowanie/', 'https://konto.sudomie.pl/rejestracja/',
+        ))
+        + '</urlset>\n',
+        content_type="application/xml; charset=utf-8")
+
+
+def robots_txt(request):
+    """robots.txt: Cloudflare dokleja swoje reguły botów, więc Sitemap musi być po stronie aplikacji."""
+    return HttpResponse(
+        "User-agent: *\nAllow: /\n\nSitemap: https://konto.sudomie.pl/sitemap.xml\n",
+        content_type="text/plain; charset=utf-8")
